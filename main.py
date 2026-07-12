@@ -41,7 +41,6 @@ async def on_startup():
     
     # Настроить планировщик
     scheduler = setup_scheduler()
-    scheduler.start()
     logger.info("Scheduler started")
     
     # Установить команды бота
