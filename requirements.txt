@@ -4,3 +4,4 @@ apscheduler
 tzdata
 aiohttp
 psycopg2-binary
+timezonefinder
