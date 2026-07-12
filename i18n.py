@@ -6,7 +6,7 @@
 TRANSLATIONS = {
     "ru": {
         # Onboarding
-        "welcome": "👋 Добро пожаловать в бот «Погода»!\n\nЯ буду присылать вам ежедневный прогноз погоды. Давайте настроим ваш бот!",
+        "welcome": "👋 Добро пожаловать в бот «Погода»!\n\nЯ буду присылать вам ежедневный прогноз погоды. Давайте настроим ваш бот!\n\nДоступные команды:\n/start — начать заново\n/settings — изменить настройки\n/forecast — погода сейчас\n/subscribe — купить подписку\n/help — помощь",
         "choose_language": "Выберите язык интерфейса:",
         "privacy_policy": "⚠️ Мы просим ваш номер телефона для будущего дашборда аналитики. Ваши данные защищены и не передаются третьим лицам.\n\nПожалуйста, нажмите кнопку ниже, чтобы поделиться контактом.",
         "privacy_policy_reask": "🙏 Пожалуйста, поделитесь контактом — это поможет нам в будущем развивать сервис. Но вы можете продолжить и без этого.\n\nНажмите кнопку ниже или пропустите этот шаг.",
@@ -72,7 +72,7 @@ TRANSLATIONS = {
 
     "uz": {
         # Onboarding
-        "welcome": "👋 «Ob-havo» botiga xush kelibsiz!\n\nMen sizga kunlik ob-havo prognozini yuboraman. Botni sozlaymiz!",
+        "welcome": "👋 «Ob-havo» botiga xush kelibsiz!\n\nMen sizga kunlik ob-havo prognozini yuboraman. Botni sozlaymiz!\n\nMavjud buyruqlar:\n/start — qaytadan boshlash\n/settings — sozlamalarni o\'zgartirish\n/forecast — hozirgi ob-havo\n/subscribe — obuna sotib olish\n/help — yordam",
         "choose_language": "Interfeys tilini tanlang:",
         "privacy_policy": "⚠️ Kelajakdagi analitika paneli uchun telefon raqamingizni so\'raymiz. Ma\'lumotlaringiz himoyalangan va uchinchi shaxslarga berilmaydi.\n\nQuyidagi tugmani bosing va kontakt ulashing.",
         "privacy_policy_reask": "🙏 Iltimos, kontakt ulashing — bu bizga xizmatni rivojlantirishga yordam beradi. Ammo buni o\'tkazib yuborishingiz ham mumkin.\n\nQuyidagi tugmani bosing yoki bu qadamni o\'tkazib yuboring.",
@@ -138,7 +138,7 @@ TRANSLATIONS = {
 
     "en": {
         # Onboarding
-        "welcome": "👋 Welcome to the Weather Bot!\n\nI will send you a daily weather forecast. Let's set up your bot!",
+        "welcome": "👋 Welcome to the Weather Bot!\n\nI will send you a daily weather forecast. Let's set up your bot!\n\nAvailable commands:\n/start — start over\n/settings — change settings\n/forecast — current weather\n/subscribe — buy subscription\n/help — help",
         "choose_language": "Choose interface language:",
         "privacy_policy": "⚠️ We ask for your phone number for a future analytics dashboard. Your data is protected and not shared with third parties.\n\nPlease tap the button below to share your contact.",
         "privacy_policy_reask": "🙏 Please share your contact — it helps us improve the service. But you can continue without it.\n\nTap the button below or skip this step.",
