@@ -214,18 +214,13 @@ async def msg_city_input(message: types.Message, state: FSMContext):
             city["name"], city["latitude"], city["longitude"], city.get("country", "")
         )
     else:
+        results = results[:5]
         buttons = []
-        for r in results[:5]:
-            data = json.dumps({
-                "n": r.get("name"),
-                "la": r.get("latitude"),
-                "lo": r.get("longitude"),
-                "c": r.get("country"),
-            }, ensure_ascii=False)
+        for idx, r in enumerate(results):
             buttons.append([
                 InlineKeyboardButton(
                     text=f"{r.get('name', '')} — {r.get('country', '')}",
-                    callback_data=f"city_{data}"
+                    callback_data=f"city_{idx}"
                 )
             ])
 
@@ -243,11 +238,19 @@ async def cb_city_choice(callback: types.CallbackQuery, state: FSMContext):
     user_id = callback.from_user.id
     lang = _get_lang(user_id)
 
-    city_data = json.loads(callback.data[5:])
+    idx = int(callback.data.split("_")[1])
+    data = await state.get_data()
+    results = data.get("city_results", [])
+
+    if idx >= len(results):
+        await callback.answer()
+        return
+
+    city_data = results[idx]
 
     await _save_city_and_ask_time(
         callback.message, user_id, lang, state,
-        city_data["n"], city_data["la"], city_data["lo"], city_data.get("c", "")
+        city_data["name"], city_data["latitude"], city_data["longitude"], city_data.get("country", "")
     )
     await callback.answer()
 
@@ -543,12 +546,12 @@ async def msg_new_city(message: types.Message, state: FSMContext):
         city = results[0]
         await _save_settings_city(message, user_id, lang, city["name"], city["latitude"], city["longitude"], city.get("country", ""))
     else:
+        results = results[:5]
         buttons = []
-        for r in results[:5]:
-            data = json.dumps({"n": r.get("name"), "la": r.get("latitude"), "lo": r.get("longitude"), "c": r.get("country")}, ensure_ascii=False)
+        for idx, r in enumerate(results):
             buttons.append([InlineKeyboardButton(
                 text=f"{r.get('name', '')} — {r.get('country', '')}",
-                callback_data=f"settings_city_{data}"
+                callback_data=f"settings_city_{idx}"
             )])
 
         await state.update_data(city_results=results)
@@ -562,10 +565,19 @@ async def cb_settings_city_choice(callback: types.CallbackQuery, state: FSMConte
     """Выбор нового города из списка."""
     user_id = callback.from_user.id
     lang = _get_lang(user_id)
-    city_data = json.loads(callback.data[18:])
+
+    idx = int(callback.data.split("_")[2])
+    data = await state.get_data()
+    results = data.get("city_results", [])
+
+    if idx >= len(results):
+        await callback.answer()
+        return
+
+    city_data = results[idx]
 
     await _save_settings_city(callback.message, user_id, lang,
-                               city_data["n"], city_data["la"], city_data["lo"], city_data.get("c", ""))
+                               city_data["name"], city_data["latitude"], city_data["longitude"], city_data.get("country", ""))
     await callback.answer()
 
 
