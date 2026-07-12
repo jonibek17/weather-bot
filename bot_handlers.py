@@ -129,7 +129,6 @@ async def cb_language(callback: types.CallbackQuery, state: FSMContext):
 
     # Проверить, есть ли уже контакт
     user_data = _get_user_data(user_id)
-    text_key = "privacy_policy_reask" if user_data.get("phone_number") else "privacy_policy"
 
     # Убираем инлайн-кнопки под старым сообщением (язык уже выбран)
     try:
@@ -137,13 +136,17 @@ async def cb_language(callback: types.CallbackQuery, state: FSMContext):
     except Exception:
         pass
 
-    # Запрос контакта — только через обычную (reply) клавиатуру
-    await callback.message.answer(
-        get_text(lang, text_key),
-        reply_markup=_contact_keyboard(lang),
-    )
+    if user_data.get("phone_number"):
+        # Контакт уже есть — не спрашиваем повторно, сразу к выбору города
+        await _ask_city(callback.message, user_id, lang, state)
+    else:
+        # Запрос контакта — только через обычную (reply) клавиатуру
+        await callback.message.answer(
+            get_text(lang, "privacy_policy"),
+            reply_markup=_contact_keyboard(lang),
+        )
+        await state.set_state(OnboardingStates.waiting_contact)
 
-    await state.set_state(OnboardingStates.waiting_contact)
     await callback.answer()
 
 
