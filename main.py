@@ -58,7 +58,6 @@ async def on_startup(bot: Bot):
     logger.info("Database initialized")
 
     scheduler = setup_scheduler()
-    scheduler.start()
     logger.info("Scheduler started")
 
     await bot.set_my_commands([
