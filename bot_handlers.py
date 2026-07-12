@@ -731,13 +731,18 @@ async def cmd_help(message: types.Message):
 # ============================================================
 
 @dp.errors()
-async def error_handler(event: types.Update, exception: Exception):
-    """Если бот заблокирован — пометить пользователя."""
+async def error_handler(event: types.ErrorEvent):
+    """Обработка ошибок: если бот заблокирован — пометить пользователя, иначе залогировать."""
+    exception = event.exception
+    update = event.update
     if "Forbidden" in str(exception) or "bot was blocked" in str(exception).lower():
         try:
-            if event.message and event.message.from_user:
+            if update.message and update.message.from_user:
                 from database import mark_user_blocked
-                mark_user_blocked(event.message.from_user.id)
+                mark_user_blocked(update.message.from_user.id)
         except Exception:
             pass
+    else:
+        import logging
+        logging.getLogger("weather_bot").error(f"Update {update} caused error: {exception}", exc_info=True)
     return True
