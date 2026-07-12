@@ -200,6 +200,19 @@ def mark_user_blocked(telegram_id: int) -> None:
     conn.close()
 
 
+def set_owner(telegram_id: int, is_owner: bool = True) -> None:
+    """Пометить пользователя как владельца бота (не учитывается в аналитике дашборда)."""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        "UPDATE users SET is_owner = %s, updated_at = NOW() WHERE telegram_id = %s",
+        (1 if is_owner else 0, telegram_id)
+    )
+    conn.commit()
+    cursor.close()
+    conn.close()
+
+
 def get_all_active_users() -> list:
     """Получить всех активных пользователей с настройками рассылки."""
     conn = get_connection()
