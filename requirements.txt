@@ -3,3 +3,4 @@ python-dotenv
 apscheduler
 tzdata
 aiohttp
+psycopg2-binary
