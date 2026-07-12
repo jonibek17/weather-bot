@@ -77,6 +77,18 @@ def _main_keyboard(lang: str) -> ReplyKeyboardMarkup:
     )
 
 
+def _contact_keyboard(lang: str) -> ReplyKeyboardMarkup:
+    """Клавиатура запроса контакта (только reply-клавиатура умеет request_contact)."""
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [KeyboardButton(text=get_text(lang, "btn_share_contact"), request_contact=True)],
+            [KeyboardButton(text=get_text(lang, "btn_skip_contact"))],
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=True,
+    )
+
+
 # ============================================================
 # /start
 # ============================================================
@@ -85,7 +97,7 @@ def _main_keyboard(lang: str) -> ReplyKeyboardMarkup:
 async def cmd_start(message: types.Message, state: FSMContext):
     """Начало онбординга — выбор языка."""
     await state.clear()
-    
+
     kb = InlineKeyboardMarkup(
         inline_keyboard=[
             [
@@ -95,7 +107,7 @@ async def cmd_start(message: types.Message, state: FSMContext):
             ]
         ]
     )
-    
+
     await message.answer(get_text("ru", "welcome"), reply_markup=kb)
 
 
@@ -104,7 +116,7 @@ async def cb_language(callback: types.CallbackQuery, state: FSMContext):
     """Пользователь выбрал язык."""
     lang = callback.data.split("_")[1]
     user_id = callback.from_user.id
-    
+
     # Создать пользователя
     create_user(
         telegram_id=user_id,
@@ -112,33 +124,25 @@ async def cb_language(callback: types.CallbackQuery, state: FSMContext):
         username=callback.from_user.username,
         language=lang,
     )
-    
+
     await state.update_data(language=lang)
-    
+
     # Проверить, есть ли уже контакт
     user_data = _get_user_data(user_id)
-    
-    if user_data.get("phone_number"):
-        await callback.message.edit_text(
-            get_text(lang, "privacy_policy_reask"),
-            reply_markup=InlineKeyboardMarkup(
-                inline_keyboard=[
-                    [InlineKeyboardButton(text=get_text(lang, "btn_share_contact"), request_contact=True)],
-                    [InlineKeyboardButton(text=get_text(lang, "btn_skip_contact"), callback_data="contact_skip")],
-                ]
-            ),
-        )
-    else:
-        await callback.message.edit_text(
-            get_text(lang, "privacy_policy"),
-            reply_markup=InlineKeyboardMarkup(
-                inline_keyboard=[
-                    [InlineKeyboardButton(text=get_text(lang, "btn_share_contact"), request_contact=True)],
-                    [InlineKeyboardButton(text=get_text(lang, "btn_skip_contact"), callback_data="contact_skip")],
-                ]
-            ),
-        )
-    
+    text_key = "privacy_policy_reask" if user_data.get("phone_number") else "privacy_policy"
+
+    # Убираем инлайн-кнопки под старым сообщением (язык уже выбран)
+    try:
+        await callback.message.edit_reply_markup(reply_markup=None)
+    except Exception:
+        pass
+
+    # Запрос контакта — только через обычную (reply) клавиатуру
+    await callback.message.answer(
+        get_text(lang, text_key),
+        reply_markup=_contact_keyboard(lang),
+    )
+
     await state.set_state(OnboardingStates.waiting_contact)
     await callback.answer()
 
@@ -152,14 +156,14 @@ async def msg_contact_received(message: types.Message, state: FSMContext):
     """Пользователь поделился контактом."""
     user_id = message.from_user.id
     lang = _get_lang(user_id)
-    
+
     update_user_contact(
         telegram_id=user_id,
         phone_number=message.contact.phone_number,
         first_name=message.contact.first_name,
         username=message.from_user.username,
     )
-    
+
     await message.answer(
         get_text(lang, "contact_received"),
         reply_markup=ReplyKeyboardRemove(),
@@ -167,34 +171,17 @@ async def msg_contact_received(message: types.Message, state: FSMContext):
     await _ask_city(message, user_id, lang, state)
 
 
-@router.callback_query(F.data == "retry_contact")
-async def cb_retry_contact(callback: types.CallbackQuery):
-    """Повторный запрос контакта."""
-    lang = _get_lang(callback.from_user.id)
-    await callback.message.edit_text(
-        get_text(lang, "privacy_policy_reask"),
-        reply_markup=InlineKeyboardMarkup(
-            inline_keyboard=[
-                [InlineKeyboardButton(text=get_text(lang, "btn_share_contact"), request_contact=True)],
-                [InlineKeyboardButton(text=get_text(lang, "btn_skip_contact"), callback_data="contact_skip")],
-            ]
-        ),
-    )
-    await callback.answer()
-
-
-@router.callback_query(F.data == "contact_skip")
-async def cb_skip_contact(callback: types.CallbackQuery, state: FSMContext):
-    """Пропустить контакт."""
-    user_id = callback.from_user.id
+@router.message(OnboardingStates.waiting_contact, F.text)
+async def msg_skip_contact(message: types.Message, state: FSMContext):
+    """Пользователь нажал 'Пропустить' (текстовая кнопка reply-клавиатуры)."""
+    user_id = message.from_user.id
     lang = _get_lang(user_id)
-    
-    await callback.message.edit_text(
+
+    await message.answer(
         get_text(lang, "contact_skipped"),
         reply_markup=ReplyKeyboardRemove(),
     )
-    await _ask_city(callback.message, user_id, lang, state)
-    await callback.answer()
+    await _ask_city(message, user_id, lang, state)
 
 
 async def _ask_city(message, user_id: int, lang: str, state: FSMContext):
@@ -213,13 +200,13 @@ async def msg_city_input(message: types.Message, state: FSMContext):
     user_id = message.from_user.id
     lang = _get_lang(user_id)
     city_name = message.text.strip()
-    
+
     results = await search_city(city_name)
-    
+
     if not results:
         await message.answer(get_text(lang, "city_not_found"))
         return
-    
+
     if len(results) == 1:
         city = results[0]
         await _save_city_and_ask_time(
@@ -241,7 +228,7 @@ async def msg_city_input(message: types.Message, state: FSMContext):
                     callback_data=f"city_{data}"
                 )
             ])
-        
+
         await state.update_data(city_results=results)
         await message.answer(
             get_text(lang, "city_found_multiple"),
@@ -255,9 +242,9 @@ async def cb_city_choice(callback: types.CallbackQuery, state: FSMContext):
     """Пользователь выбрал город из списка."""
     user_id = callback.from_user.id
     lang = _get_lang(user_id)
-    
+
     city_data = json.loads(callback.data[5:])
-    
+
     await _save_city_and_ask_time(
         callback.message, user_id, lang, state,
         city_data["n"], city_data["la"], city_data["lo"], city_data.get("c", "")
@@ -268,10 +255,8 @@ async def cb_city_choice(callback: types.CallbackQuery, state: FSMContext):
 async def _save_city_and_ask_time(message, user_id: int, lang: str, state: FSMContext,
                                    city_name: str, lat: float, lon: float, country: str):
     """Сохранить город и перейти к выбору времени."""
-    from zoneinfo import ZoneInfo
-    
     timezone = _estimate_timezone(lat, lon)
-    
+
     update_user_location(
         telegram_id=user_id,
         city_name=city_name,
@@ -280,9 +265,9 @@ async def _save_city_and_ask_time(message, user_id: int, lang: str, state: FSMCo
         timezone=timezone,
         country=country,
     )
-    
+
     await state.update_data(city_name=city_name, timezone=timezone)
-    
+
     time_buttons = [
         [
             InlineKeyboardButton(text=get_text(lang, "btn_time_7"), callback_data="time_07:00"),
@@ -299,7 +284,7 @@ async def _save_city_and_ask_time(message, user_id: int, lang: str, state: FSMCo
             InlineKeyboardButton(text=get_text(lang, "btn_other_time"), callback_data="time_custom"),
         ],
     ]
-    
+
     await message.answer(
         get_text(lang, "choose_dispatch_time"),
         reply_markup=InlineKeyboardMarkup(inline_keyboard=time_buttons),
@@ -330,7 +315,7 @@ async def cb_dispatch_time(callback: types.CallbackQuery, state: FSMContext):
     """Пользователь выбрал время."""
     user_id = callback.from_user.id
     lang = _get_lang(user_id)
-    
+
     if callback.data == "time_custom":
         await callback.message.edit_text(
             get_text(lang, "dispatch_time_custom"),
@@ -343,7 +328,7 @@ async def cb_dispatch_time(callback: types.CallbackQuery, state: FSMContext):
         await state.set_state(OnboardingStates.entering_dispatch_time)
         await callback.answer()
         return
-    
+
     time_str = callback.data[5:]
     await _save_dispatch_time(callback.message, user_id, lang, time_str)
     await callback.answer()
@@ -354,7 +339,7 @@ async def cb_back_to_time(callback: types.CallbackQuery, state: FSMContext):
     """Вернуться к выбору времени."""
     user_id = callback.from_user.id
     lang = _get_lang(user_id)
-    
+
     time_buttons = [
         [
             InlineKeyboardButton(text=get_text(lang, "btn_time_7"), callback_data="time_07:00"),
@@ -371,7 +356,7 @@ async def cb_back_to_time(callback: types.CallbackQuery, state: FSMContext):
             InlineKeyboardButton(text=get_text(lang, "btn_other_time"), callback_data="time_custom"),
         ],
     ]
-    
+
     await callback.message.edit_text(
         get_text(lang, "choose_dispatch_time"),
         reply_markup=InlineKeyboardMarkup(inline_keyboard=time_buttons),
@@ -386,11 +371,11 @@ async def msg_custom_time(message: types.Message, state: FSMContext):
     user_id = message.from_user.id
     lang = _get_lang(user_id)
     time_str = message.text.strip()
-    
+
     if not re.match(r"^\d{1,2}:\d{2}$", time_str):
         await message.answer(get_text(lang, "dispatch_time_custom"))
         return
-    
+
     await _save_dispatch_time(message, user_id, lang, time_str)
 
 
@@ -399,15 +384,15 @@ async def _save_dispatch_time(message, user_id: int, lang: str, time_str: str):
     parts = time_str.split(":")
     hour, minute = int(parts[0]), int(parts[1])
     normalized = f"{hour:02d}:{minute:02d}"
-    
+
     update_user_dispatch_time(user_id, normalized)
-    
+
     user_data = _get_user_data(user_id)
     city = user_data.get("city_name", "—")
     tz = user_data.get("timezone", "Asia/Tashkent")
-    
+
     langs_labels = {"ru": "Русский", "uz": "O'zbek", "en": "English"}
-    
+
     await message.answer(
         get_text(lang, "dispatch_time_saved", time=normalized, timezone=tz)
     )
@@ -429,23 +414,23 @@ async def cmd_forecast(message: types.Message):
     user_id = message.from_user.id
     lang = _get_lang(user_id)
     user_data = _get_user_data(user_id)
-    
+
     if not user_data.get("city_name"):
         await message.answer(get_text(lang, "not_configured"))
         return
-    
+
     await message.answer("⏳ Загружаю погоду...")
-    
+
     weather = await get_current_weather(
         user_data["latitude"],
         user_data["longitude"],
         user_data["timezone"],
     )
-    
+
     if weather is None:
         await message.answer(get_text(lang, "weather_error"))
         return
-    
+
     msg = format_weather_message(weather, user_data["city_name"])
     await message.answer(msg if msg else get_text(lang, "weather_error"))
 
@@ -461,16 +446,16 @@ async def cmd_subscribe(message: types.Message):
     user_id = message.from_user.id
     lang = _get_lang(user_id)
     user_data = _get_user_data(user_id)
-    
+
     if not user_data.get("city_name"):
         await message.answer(get_text(lang, "not_configured"))
         return
-    
+
     if user_data.get("subscription_active"):
         end_date = user_data.get("subscription_end", "?")
         await message.answer(get_text(lang, "subscription_active", date=end_date))
         return
-    
+
     invoice = types.LabeledPrice(label="7-day hourly weather updates", amount=50)
     await message.answer_invoice(
         title="Hourly Weather Updates — 7 Days",
@@ -492,10 +477,10 @@ async def successful_payment(message: types.Message):
     """Оплата прошла успешно."""
     user_id = message.from_user.id
     lang = _get_lang(user_id)
-    
+
     end_date = (datetime.utcnow() + timedelta(days=7)).strftime("%Y-%m-%d")
     update_subscription(user_id, active=True, end_date=end_date)
-    
+
     await message.answer(get_text(lang, "payment_success", date=end_date))
 
 
@@ -510,11 +495,11 @@ async def cmd_settings(message: types.Message):
     user_id = message.from_user.id
     lang = _get_lang(user_id)
     user_data = _get_user_data(user_id)
-    
+
     if not user_data.get("city_name"):
         await message.answer(get_text(lang, "not_configured"))
         return
-    
+
     kb = InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text=get_text(lang, "change_city"), callback_data="settings_city")],
@@ -547,13 +532,13 @@ async def msg_new_city(message: types.Message, state: FSMContext):
     user_id = message.from_user.id
     lang = _get_lang(user_id)
     city_name = message.text.strip()
-    
+
     results = await search_city(city_name)
-    
+
     if not results:
         await message.answer(get_text(lang, "city_not_found"))
         return
-    
+
     if len(results) == 1:
         city = results[0]
         await _save_settings_city(message, user_id, lang, city["name"], city["latitude"], city["longitude"], city.get("country", ""))
@@ -565,7 +550,7 @@ async def msg_new_city(message: types.Message, state: FSMContext):
                 text=f"{r.get('name', '')} — {r.get('country', '')}",
                 callback_data=f"settings_city_{data}"
             )])
-        
+
         await state.update_data(city_results=results)
         await message.answer(get_text(lang, "city_found_multiple"),
                             reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
@@ -578,7 +563,7 @@ async def cb_settings_city_choice(callback: types.CallbackQuery, state: FSMConte
     user_id = callback.from_user.id
     lang = _get_lang(user_id)
     city_data = json.loads(callback.data[18:])
-    
+
     await _save_settings_city(callback.message, user_id, lang,
                                city_data["n"], city_data["la"], city_data["lo"], city_data.get("c", ""))
     await callback.answer()
@@ -588,7 +573,7 @@ async def _save_settings_city(message, user_id: int, lang: str,
                                city_name: str, lat: float, lon: float, country: str):
     """Сохранить новый город."""
     timezone = _estimate_timezone(lat, lon)
-    
+
     update_user_location(
         telegram_id=user_id,
         city_name=city_name,
@@ -597,7 +582,7 @@ async def _save_settings_city(message, user_id: int, lang: str,
         timezone=timezone,
         country=country,
     )
-    
+
     await message.answer(get_text(lang, "settings_updated", info=f"📍 {city_name}"))
 
 
@@ -621,14 +606,14 @@ async def msg_new_time(message: types.Message, state: FSMContext):
     user_id = message.from_user.id
     lang = _get_lang(user_id)
     time_str = message.text.strip()
-    
+
     if not re.match(r"^\d{1,2}:\d{2}$", time_str):
         await message.answer(get_text(lang, "new_time_prompt"))
         return
-    
+
     parts = time_str.split(":")
     normalized = f"{int(parts[0]):02d}:{int(parts[1]):02d}"
-    
+
     update_user_dispatch_time(user_id, normalized)
     await message.answer(get_text(lang, "settings_updated", info=f"⏰ {normalized}"))
 
@@ -639,11 +624,13 @@ async def cb_settings_contact(callback: types.CallbackQuery, state: FSMContext):
     lang = _get_lang(callback.from_user.id)
     await callback.message.answer(
         get_text(lang, "new_contact_prompt"),
-        reply_markup=InlineKeyboardMarkup(
-            inline_keyboard=[
-                [InlineKeyboardButton(text=get_text(lang, "btn_share_contact"), request_contact=True)],
-                [InlineKeyboardButton(text=get_text(lang, "btn_back"), callback_data="settings_back")],
-            ]
+        reply_markup=ReplyKeyboardMarkup(
+            keyboard=[
+                [KeyboardButton(text=get_text(lang, "btn_share_contact"), request_contact=True)],
+                [KeyboardButton(text=get_text(lang, "btn_back"))],
+            ],
+            resize_keyboard=True,
+            one_time_keyboard=True,
         ),
     )
     await state.set_state(SettingsStates.waiting_new_contact)
@@ -655,18 +642,29 @@ async def msg_new_contact(message: types.Message, state: FSMContext):
     """Новый контакт получен."""
     user_id = message.from_user.id
     lang = _get_lang(user_id)
-    
+
     update_user_contact(
         telegram_id=user_id,
         phone_number=message.contact.phone_number,
         first_name=message.contact.first_name,
         username=message.from_user.username,
     )
-    
+
     await message.answer(
         get_text(lang, "settings_updated", info="📞 Контакт обновлён"),
         reply_markup=ReplyKeyboardRemove(),
     )
+    await state.clear()
+
+
+@router.message(SettingsStates.waiting_new_contact, F.text)
+async def msg_settings_contact_back(message: types.Message, state: FSMContext):
+    """Отмена смены контакта (нажата кнопка 'Назад')."""
+    user_id = message.from_user.id
+    lang = _get_lang(user_id)
+    await message.answer(get_text(lang, "settings_title"), reply_markup=ReplyKeyboardRemove())
+    await state.clear()
+    await cmd_settings(message)
 
 
 @router.callback_query(F.data == "settings_language")
@@ -692,7 +690,7 @@ async def cb_set_language(callback: types.CallbackQuery):
     new_lang = callback.data.split("_")[2]
     user_id = callback.from_user.id
     update_user_language(user_id, new_lang)
-    
+
     langs_labels = {"ru": "Русский", "uz": "O'zbek", "en": "English"}
     await callback.message.answer(
         get_text(new_lang, "settings_updated", info=f"🌐 {langs_labels.get(new_lang, new_lang)}")
@@ -732,9 +730,10 @@ async def cmd_help(message: types.Message):
 
 @dp.errors()
 async def error_handler(event: types.ErrorEvent):
-    """Обработка ошибок: если бот заблокирован — пометить пользователя, иначе залогировать."""
+    """Если бот заблокирован — пометить пользователя, иначе залогировать ошибку."""
     exception = event.exception
     update = event.update
+
     if "Forbidden" in str(exception) or "bot was blocked" in str(exception).lower():
         try:
             if update.message and update.message.from_user:
