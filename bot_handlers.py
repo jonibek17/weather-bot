@@ -24,12 +24,15 @@ from dotenv import load_dotenv
 from database import (
     create_user,
     get_user,
+    set_owner,
     update_subscription,
     update_user_contact,
     update_user_dispatch_time,
     update_user_language,
     update_user_location,
 )
+
+OWNER_TELEGRAM_ID = int(os.getenv("OWNER_TELEGRAM_ID", "0"))
 from i18n import get_text
 from states import OnboardingStates, SettingsStates
 from weather_api import format_weather_message, get_current_weather, search_city
@@ -130,6 +133,10 @@ async def cb_language(callback: types.CallbackQuery, state: FSMContext):
         username=callback.from_user.username,
         language=lang,
     )
+
+    # Пометить владельца бота (не учитывается в аналитике дашборда)
+    if OWNER_TELEGRAM_ID and user_id == OWNER_TELEGRAM_ID:
+        set_owner(user_id, True)
 
     await state.update_data(language=lang)
 
