@@ -34,6 +34,12 @@ from i18n import get_text
 from states import OnboardingStates, SettingsStates
 from weather_api import format_weather_message, get_current_weather, search_city
 
+try:
+    from timezonefinder import TimezoneFinder
+    _TZ_FINDER = TimezoneFinder()
+except Exception:
+    _TZ_FINDER = None
+
 load_dotenv()
 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
@@ -299,16 +305,13 @@ async def _save_city_and_ask_time(message, user_id: int, lang: str, state: FSMCo
 
 
 def _estimate_timezone(lat: float, lon: float) -> str:
-    """Оценить timezone по координатам."""
-    if 40 <= lat <= 46 and 55 <= lon <= 74:
+    """Определить точный часовой пояс по координатам."""
+    if _TZ_FINDER is None:
         return "Asia/Tashkent"
-    elif 40 <= lat <= 46 and 45 <= lon <= 55:
-        return "Europe/Moscow"
-    elif 25 <= lat <= 40 and 40 <= lon <= 75:
-        return "Asia/Tehran"
-    elif lat > 40 and lon > 74:
-        return "Asia/Almaty"
-    else:
+    try:
+        tz = _TZ_FINDER.timezone_at(lat=lat, lng=lon)
+        return tz if tz else "Asia/Tashkent"
+    except Exception:
         return "Asia/Tashkent"
 
 
